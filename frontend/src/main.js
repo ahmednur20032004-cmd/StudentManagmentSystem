@@ -16,11 +16,21 @@ const studentDialog = document.querySelector('#student-dialog');
 const formError = document.querySelector('#form-error');
 const loginButton = document.querySelector('#login-button');
 const saveButton = document.querySelector('#save-student');
+const marksDialog = document.querySelector('#marks-dialog');
+const marksForm = document.querySelector('#marks-form');
+const marksFormError = document.querySelector('#marks-form-error');
+const saveMarksButton = document.querySelector('#save-marks');
 
 let supabase;
 let students = [];
 let editingStudentId = null;
+let editingMarksId = null;
+let attendanceByStudent = new Map();
+let marksRecords = [];
 let noticeTimeout;
+
+document.querySelector('#attendance-date').value = todayLocal();
+document.querySelector('#marks-date').value = todayLocal();
 
 if (!config.url || !config.anonKey) {
   configurationMessage.hidden = false;
@@ -100,6 +110,18 @@ document.querySelector('#close-dialog').addEventListener('click', () => studentD
 document.querySelector('#cancel-dialog').addEventListener('click', () => studentDialog.close());
 document.querySelector('#student-search').addEventListener('input', renderStudents);
 studentForm.addEventListener('submit', saveStudent);
+document.querySelectorAll('[data-page]').forEach((link) => {
+  link.addEventListener('click', () => setPage(link.dataset.page));
+});
+window.addEventListener('hashchange', () => setPage(window.location.hash.slice(1)));
+document.querySelector('#attendance-date').addEventListener('change', loadAttendance);
+document.querySelector('#save-attendance').addEventListener('click', saveAttendance);
+document.querySelector('#open-add-mark').addEventListener('click', openNewMarksDialog);
+document.querySelector('#open-add-mark-empty').addEventListener('click', openNewMarksDialog);
+document.querySelector('#close-marks-dialog').addEventListener('click', () => marksDialog.close());
+document.querySelector('#cancel-marks-dialog').addEventListener('click', () => marksDialog.close());
+document.querySelector('#marks-search').addEventListener('input', renderMarks);
+marksForm.addEventListener('submit', saveMarks);
 
 document.addEventListener('keydown', (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -120,6 +142,8 @@ async function acceptSession(user) {
   appView.hidden = false;
   loginView.hidden = true;
   await loadStudents();
+  await Promise.all([loadAttendance(), loadMarks()]);
+  setPage(window.location.hash.slice(1) || 'students');
 }
 
 function showLogin() {
@@ -150,10 +174,27 @@ async function loadStudents() {
     }
 
     students = data || [];
+    populateMarksStudentOptions();
     renderStudents();
   } catch (error) {
     showNotice(error.message || 'Could not load student records.', 'error');
   }
+}
+
+function setPage(page) {
+  const validPages = ['students', 'attendance', 'marks'];
+  const selectedPage = validPages.includes(page) ? page : 'students';
+  document.querySelectorAll('[data-page-content]').forEach((section) => {
+    section.hidden = section.dataset.pageContent !== selectedPage;
+  });
+  document.querySelectorAll('[data-page]').forEach((link) => {
+    const active = link.dataset.page === selectedPage;
+    link.classList.toggle('active', active);
+    if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  document.querySelector('#breadcrumb-page').textContent =
+    selectedPage.charAt(0).toUpperCase() + selectedPage.slice(1);
 }
 
 function renderStudents() {
@@ -291,6 +332,7 @@ async function saveStudent(event) {
     showNotice(editingStudentId ? 'Student details updated.' : 'Student added successfully.', 'success');
     editingStudentId = null;
     await loadStudents();
+    await Promise.all([loadAttendance(), loadMarks()]);
   } catch (error) {
     formError.textContent = error.message || 'Could not save this student.';
     formError.hidden = false;
@@ -312,8 +354,359 @@ async function deleteStudent(student) {
 
     showNotice('Student deleted.', 'success');
     await loadStudents();
+    await Promise.all([loadAttendance(), loadMarks()]);
   } catch (error) {
     showNotice(error.message || 'Could not delete this student.', 'error');
+  }
+
+  async function loadAttendance() {
+    const date = document.querySelector('#attendance-date').value;
+    if (!date) return;
+
+    try {
+      const { data, error } = await supabase
+        .from('attendance_records')
+        .select('student_id, status')
+        .eq('attendance_date', date);
+
+      if (error) {
+        showNotice(error.message, 'error');
+        return;
+      }
+
+      attendanceByStudent = new Map((data || []).map((record) => [record.student_id, record.status]));
+      renderAttendance();
+    } catch (error) {
+      showNotice(error.message || 'Could not load attendance.', 'error');
+    }
+  }
+
+  function renderAttendance() {
+    const body = document.querySelector('#attendance-rows');
+    const rows = students.map((student, index) => {
+      const row = document.createElement('tr');
+      const studentCell = document.createElement('td');
+      studentCell.append(createStudentIdentity(student, index));
+
+      const rollCell = document.createElement('td');
+      rollCell.textContent = student.roll_number;
+
+      const classCell = document.createElement('td');
+      classCell.append(createClassBadge(student.class_name));
+
+      const statusCell = document.createElement('td');
+      const status = document.createElement('select');
+      status.className = 'status-select';
+      status.setAttribute('aria-label', `Attendance status for ${student.name}`);
+      const unmarked = document.createElement('option');
+      unmarked.value = '';
+      unmarked.textContent = 'Not marked';
+      status.append(unmarked);
+      ['Present', 'Absent'].forEach((value) => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = value;
+        status.append(option);
+      });
+      status.value = attendanceByStudent.get(student.id) || '';
+      status.addEventListener('change', renderAttendanceSummary);
+      statusCell.append(status);
+
+      row.append(studentCell, rollCell, classCell, statusCell);
+      return row;
+    });
+    body.replaceChildren(...rows);
+
+    const isEmpty = students.length === 0;
+    document.querySelector('#attendance-empty').hidden = !isEmpty;
+    document.querySelector('#save-attendance').disabled = isEmpty;
+    document.querySelector('#attendance-footer-date').textContent =
+      formatDate(document.querySelector('#attendance-date').value);
+    renderAttendanceSummary();
+  }
+
+  function renderAttendanceSummary() {
+    const statuses = [...document.querySelectorAll('#attendance-rows .status-select')]
+      .map((select) => select.value);
+    document.querySelector('#attendance-total').textContent = students.length;
+    document.querySelector('#attendance-present').textContent =
+      statuses.filter((status) => status === 'Present').length;
+    document.querySelector('#attendance-absent').textContent =
+      statuses.filter((status) => status === 'Absent').length;
+  }
+
+  async function saveAttendance() {
+    const date = document.querySelector('#attendance-date').value;
+    if (!date || students.length === 0) return;
+
+    const selections = [...document.querySelectorAll('#attendance-rows .status-select')];
+    if (selections.some((select) => !select.value)) {
+      showNotice('Mark every student as present or absent before saving attendance.', 'error');
+      return;
+    }
+
+    const records = selections
+      .map((select, index) => ({
+        student_id: students[index].id,
+        attendance_date: date,
+        status: select.value
+      }));
+
+    try {
+      const { error } = await supabase
+        .from('attendance_records')
+        .upsert(records, { onConflict: 'student_id,attendance_date' });
+      if (error) {
+        showNotice(error.message, 'error');
+        return;
+      }
+
+      attendanceByStudent = new Map(records.map((record) => [record.student_id, record.status]));
+      renderAttendance();
+      showNotice('Attendance saved.', 'success');
+    } catch (error) {
+      showNotice(error.message || 'Could not save attendance.', 'error');
+    }
+  }
+
+  function populateMarksStudentOptions() {
+    const select = document.querySelector('#marks-student');
+    const options = students.map((student) => {
+      const option = document.createElement('option');
+      option.value = student.id;
+      option.textContent = `${student.name} · ${student.class_name}`;
+      return option;
+    });
+    select.replaceChildren(...options);
+    document.querySelector('#open-add-mark').disabled = students.length === 0;
+    document.querySelector('#open-add-mark-empty').disabled = students.length === 0;
+  }
+
+  async function loadMarks() {
+    try {
+      const { data, error } = await supabase
+        .from('marks')
+        .select('id, student_id, subject, marks_obtained, max_marks, assessment_date, created_at')
+        .order('assessment_date', { ascending: false });
+
+      if (error) {
+        showNotice(error.message, 'error');
+        return;
+      }
+
+      marksRecords = data || [];
+      renderMarks();
+    } catch (error) {
+      showNotice(error.message || 'Could not load marks.', 'error');
+    }
+  }
+
+  function renderMarks() {
+    const query = document.querySelector('#marks-search').value.trim().toLocaleLowerCase();
+    const studentById = new Map(students.map((student) => [student.id, student]));
+    const visibleRecords = marksRecords.filter((record) => {
+      const student = studentById.get(record.student_id);
+      return [student?.name, student?.class_name, record.subject]
+        .some((value) => value?.toLocaleLowerCase().includes(query));
+    });
+
+    const rows = visibleRecords.map((record, index) => createMarksRow(
+      record,
+      studentById.get(record.student_id),
+      index
+    ));
+    document.querySelector('#marks-rows').replaceChildren(...rows);
+    document.querySelector('#marks-count').textContent = marksRecords.length;
+    document.querySelector('#visible-marks-count').textContent = visibleRecords.length;
+    document.querySelector('#footer-marks-count').textContent = marksRecords.length;
+
+    const average = marksRecords.length
+      ? marksRecords.reduce((sum, record) => sum + (Number(record.marks_obtained) / Number(record.max_marks)), 0)
+        / marksRecords.length * 100
+      : null;
+    document.querySelector('#marks-average').textContent = average === null ? '—' : `${average.toFixed(1)}%`;
+
+    const isEmpty = visibleRecords.length === 0;
+    document.querySelector('#marks-empty').hidden = !isEmpty;
+    document.querySelector('#marks-empty-title').textContent = marksRecords.length === 0
+      ? 'No marks recorded'
+      : 'No results found';
+    document.querySelector('#marks-empty-copy').textContent = students.length === 0
+      ? 'Add students before recording assessment results.'
+      : marksRecords.length === 0
+        ? 'Add the first assessment result for a student.'
+        : 'Try a different search term.';
+    document.querySelector('#open-add-mark-empty').hidden = students.length === 0;
+  }
+
+  function createMarksRow(record, student, index) {
+    const row = document.createElement('tr');
+    const studentCell = document.createElement('td');
+    studentCell.append(createStudentIdentity(student || { name: 'Unknown student', email: '' }, index));
+
+    const classCell = document.createElement('td');
+    classCell.append(createClassBadge(student?.class_name || '—'));
+
+    const subjectCell = document.createElement('td');
+    subjectCell.textContent = record.subject;
+
+    const scoreCell = document.createElement('td');
+    scoreCell.textContent = `${formatScore(record.marks_obtained)} / ${formatScore(record.max_marks)}`;
+
+    const dateCell = document.createElement('td');
+    dateCell.textContent = formatDate(record.assessment_date);
+
+    const actionsCell = document.createElement('td');
+    actionsCell.className = 'row-actions';
+    const editButton = document.createElement('button');
+    editButton.className = 'icon-button';
+    editButton.type = 'button';
+    editButton.setAttribute('aria-label', `Edit ${record.subject} marks`);
+    editButton.textContent = '✎';
+    editButton.addEventListener('click', () => openEditMarksDialog(record));
+    const deleteButton = document.createElement('button');
+    deleteButton.className = 'icon-button delete-button';
+    deleteButton.type = 'button';
+    deleteButton.setAttribute('aria-label', `Delete ${record.subject} marks`);
+    deleteButton.textContent = '×';
+    deleteButton.addEventListener('click', () => deleteMarks(record));
+    actionsCell.append(editButton, deleteButton);
+
+    row.append(studentCell, classCell, subjectCell, scoreCell, dateCell, actionsCell);
+    return row;
+  }
+
+  function openNewMarksDialog() {
+    if (students.length === 0) return;
+    editingMarksId = null;
+    marksForm.reset();
+    document.querySelector('#marks-date').value = todayLocal();
+    marksFormError.hidden = true;
+    document.querySelector('#marks-dialog-title').textContent = 'Add marks';
+    saveMarksButton.textContent = 'Add marks';
+    marksDialog.showModal();
+    document.querySelector('#marks-student').focus();
+  }
+
+  function openEditMarksDialog(record) {
+    editingMarksId = record.id;
+    marksFormError.hidden = true;
+    document.querySelector('#marks-student').value = record.student_id;
+    document.querySelector('#marks-subject').value = record.subject;
+    document.querySelector('#marks-obtained').value = record.marks_obtained;
+    document.querySelector('#marks-maximum').value = record.max_marks;
+    document.querySelector('#marks-date').value = record.assessment_date;
+    document.querySelector('#marks-dialog-title').textContent = 'Edit marks';
+    saveMarksButton.textContent = 'Save changes';
+    marksDialog.showModal();
+    document.querySelector('#marks-student').focus();
+  }
+
+  async function saveMarks(event) {
+    event.preventDefault();
+    const buttonLabel = editingMarksId ? 'Save changes' : 'Add marks';
+    saveMarksButton.disabled = true;
+    saveMarksButton.textContent = 'Saving…';
+    marksFormError.hidden = true;
+
+    try {
+      const form = new FormData(marksForm);
+      const marksObtained = Number(form.get('marksObtained'));
+      const maxMarks = Number(form.get('maxMarks'));
+      if (!Number.isFinite(marksObtained) || !Number.isFinite(maxMarks)
+        || marksObtained < 0 || maxMarks <= 0 || marksObtained > maxMarks) {
+        marksFormError.textContent = 'Enter valid marks; marks obtained must be between zero and the maximum.';
+        marksFormError.hidden = false;
+        return;
+      }
+
+      const record = {
+        student_id: String(form.get('studentId')),
+        subject: String(form.get('subject')).trim(),
+        marks_obtained: marksObtained,
+        max_marks: maxMarks,
+        assessment_date: String(form.get('assessmentDate'))
+      };
+      const request = editingMarksId
+        ? supabase.from('marks').update(record).eq('id', editingMarksId).select('id').single()
+        : supabase.from('marks').insert(record).select('id').single();
+      const { error } = await request;
+
+      if (error) {
+        marksFormError.textContent = error.message || 'Could not save marks.';
+        marksFormError.hidden = false;
+        return;
+      }
+
+      marksDialog.close();
+      showNotice(editingMarksId ? 'Marks updated.' : 'Marks added.', 'success');
+      editingMarksId = null;
+      await loadMarks();
+    } catch (error) {
+      marksFormError.textContent = error.message || 'Could not save marks.';
+      marksFormError.hidden = false;
+    } finally {
+      saveMarksButton.disabled = false;
+      saveMarksButton.textContent = buttonLabel;
+    }
+  }
+
+  async function deleteMarks(record) {
+    if (!window.confirm(`Delete the ${record.subject} marks record?`)) return;
+
+    try {
+      const { error } = await supabase.from('marks').delete().eq('id', record.id).select('id').single();
+      if (error) {
+        showNotice(error.message, 'error');
+        return;
+      }
+
+      showNotice('Marks deleted.', 'success');
+      await loadMarks();
+    } catch (error) {
+      showNotice(error.message || 'Could not delete marks.', 'error');
+    }
+  }
+
+  function createStudentIdentity(student, index) {
+    const identity = document.createElement('div');
+    identity.className = 'student-cell';
+    const avatar = document.createElement('div');
+    avatar.className = `avatar avatar-${index % 5}`;
+    avatar.textContent = student.name?.trim().charAt(0).toUpperCase() || '?';
+    const details = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = student.name;
+    const email = document.createElement('small');
+    email.textContent = student.email || '';
+    details.append(name, email);
+    identity.append(avatar, details);
+    return identity;
+  }
+
+  function createClassBadge(className) {
+    const badge = document.createElement('span');
+    badge.className = 'class-badge';
+    badge.textContent = className;
+    return badge;
+  }
+
+  function todayLocal() {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
+  }
+
+  function formatDate(value) {
+    if (!value) return '—';
+    const [year, month, day] = value.split('-').map(Number);
+    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+      .format(new Date(year, month - 1, day));
+  }
+
+  function formatScore(value) {
+    return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
   }
 }
 

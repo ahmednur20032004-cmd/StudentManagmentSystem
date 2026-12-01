@@ -1,6 +1,6 @@
-# Student Management System
+# School Management System
 
-The project contains the original Spring Boot application for local development and a Vite web app prepared for online use. The online app uses Supabase for administrator sign-in and persistent student records, with database row-level security (RLS); Vercel hosts the web app.
+The project contains the original Spring Boot application for local development and a Vite web app prepared for one school's online use. The online app uses Supabase for administrator sign-in and persistent student, attendance, and marks records, with database row-level security (RLS); Vercel hosts the web app.
 
 ## Online setup
 
@@ -8,7 +8,12 @@ You create and control the provider accounts and credentials. No provider accoun
 
 ### 1. Create the Supabase project
 
-Create a Supabase project and open its SQL Editor. Run the migration in `supabase/migrations/20261201000000_student_management.sql`. It creates the students table, enforces unique email addresses, and grants data access only to authenticated users whose trusted `app_metadata.role` is `admin`.
+Create a Supabase project and open its SQL Editor. Run both migration files in `supabase/migrations` in filename order:
+
+1. `20261201000000_student_management.sql` creates the students table and enforces unique email addresses.
+2. `20261201000001_school_records.sql` creates attendance and marks tables linked to students.
+
+Both migrations enable row-level security and grant records access only to authenticated users whose trusted `app_metadata.role` is `admin`.
 
 In Supabase Authentication settings, disable public sign-ups. Under Authentication > Users, create your administrator account with your own email and password. Then run this in the SQL Editor, replacing the email with the exact administrator email:
 
@@ -48,7 +53,9 @@ Deploy from Vercel. It will provide the online URL. Add that URL to Supabase Aut
 
 ### Where online data lives
 
-Student records are stored in the Supabase Postgres database, not in Vercel. They persist across app restarts and deployments. Authentication accounts and passwords are managed by Supabase Auth; the app does not set or store an administrator password itself.
+Student, attendance, and marks records are stored in the Supabase Postgres database, not in Vercel. They persist across app restarts and deployments. Authentication accounts and passwords are managed by Supabase Auth; the app does not set or store an administrator password itself.
+
+This online setup is for one school administrator workspace; it does not yet include multiple staff roles, parent/student portals, fees, or billing. Get school approval and confirm privacy/data-protection requirements before entering real student information.
 
 ## Original Spring Boot app
 
