@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Students · Campus</title>
+    <link rel="stylesheet" th:href="@{/css/dashboard.css}">
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+        <a class="brand" th:href="@{/}" aria-label="Campus home">
+            <span class="brand-mark">C</span>
+            <span>campus<span class="brand-dot">.</span></span>
+        </a>
+        <div class="nav-label">WORKSPACE</div>
+        <nav aria-label="Main navigation">
+            <a class="nav-item active" th:href="@{/}">
+                <span class="nav-icon">▦</span> Students <span class="nav-count" th:text="${studentCount}">0</span>
+            </a>
+            <a class="nav-item muted" href="#overview"><span class="nav-icon">▤</span> Overview</a>
+        </nav>
+        <div class="sidebar-bottom">
+            <div class="help-card">
+                <span class="help-icon">?</span>
+                <strong>Need a hand?</strong>
+                <p>Manage your student records from one simple place.</p>
+            </div>
+            <div class="profile">
+                <div class="avatar avatar-admin">A</div>
+                <div><strong>Administrator</strong><small>School workspace</small></div>
+                <span class="profile-menu">···</span>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content" id="overview">
+        <header class="topbar">
+            <div class="breadcrumbs">Workspace <span>/</span> <strong>Students</strong></div>
+            <div class="topbar-actions"><span class="status-dot"></span><span>All changes saved</span></div>
+        </header>
+
+        <section class="page-content">
+            <div class="page-heading">
+                <div>
+                    <div class="eyebrow">PEOPLE DIRECTORY</div>
+                    <h1>Students</h1>
+                    <p class="subtitle">Keep your student records organized and up to date.</p>
+                </div>
+                <button class="button button-primary" type="button" id="open-add">
+                    <span class="plus">+</span> Add student
+                </button>
+            </div>
+
+            <div th:if="${success}" class="notice notice-success" role="status" th:text="${success}"></div>
+            <div th:if="${error}" class="notice notice-error" role="alert" th:text="${error}"></div>
+
+            <section class="stats-grid" aria-label="Student summary">
+                <article class="stat-card">
+                    <div class="stat-top"><span>Total students</span><span class="stat-icon violet">♙</span></div>
+                    <div class="stat-number" th:text="${studentCount}">0</div>
+                    <div class="stat-caption">Student records in your directory</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-top"><span>Classes</span><span class="stat-icon blue">▤</span></div>
+                    <div class="stat-number" th:text="${classCount}">0</div>
+                    <div class="stat-caption">Unique classes represented</div>
+                </article>
+                <article class="stat-card stat-highlight">
+                    <div class="stat-top"><span>Quick tip</span><span class="stat-icon green">✦</span></div>
+                    <div class="tip-title">A little organization goes a long way.</div>
+                    <div class="stat-caption">Search by name, email, roll number, or class.</div>
+                </article>
+            </section>
+
+            <section class="directory-card" aria-labelledby="directory-title">
+                <div class="directory-header">
+                    <div>
+                        <h2 id="directory-title">All students</h2>
+                        <p>View and manage everyone in your school.</p>
+                    </div>
+                    <form class="search-form" method="get" th:action="@{/}">
+                        <label class="sr-only" for="student-search">Search students</label>
+                        <span class="search-icon">⌕</span>
+                        <input id="student-search" name="query" type="search" placeholder="Search students..."
+                               th:value="${query}" autocomplete="off">
+                        <span class="shortcut">⌘ K</span>
+                    </form>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>STUDENT</th>
+                            <th>ROLL NUMBER</th>
+                            <th>CLASS</th>
+                            <th>EMAIL ADDRESS</th>
+                            <th><span class="sr-only">Actions</span></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="student, iter : ${students}" class="student-row">
+                            <td>
+                                <div class="student-cell">
+                                    <div class="avatar" th:classappend="${'avatar-' + (iter.index % 5)}"
+                                         th:text="${#strings.isEmpty(student.name) ? '?' : #strings.substring(student.name, 0, 1).toUpperCase()}">S</div>
+                                    <div><strong th:text="${student.name}">Student Name</strong><small th:text="${student.email}">email@example.com</small></div>
+                                </div>
+                            </td>
+                            <td><span class="roll-badge" th:text="${student.rollNumber}">STU-001</span></td>
+                            <td><span class="class-badge" th:text="${student.className}">Class</span></td>
+                            <td class="email-cell" th:text="${student.email}">email@example.com</td>
+                            <td class="row-actions">
+                                <button class="icon-button edit-student" type="button" aria-label="Edit student"
+                                        th:attr="data-id=${student.id},data-name=${student.name},data-email=${student.email},data-roll=${student.rollNumber},data-class=${student.className}">✎</button>
+                                <form method="post" th:action="@{/students/{id}/delete(id=${student.id})}"
+                                      onsubmit="return confirm('Delete this student and their attendance and marks?');">
+                                    <button class="icon-button delete-button" type="submit" aria-label="Delete student">×</button>
+                                </form>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(students)}">
+                            <td colspan="5">
+                                <div class="empty-state">
+                                    <div class="empty-icon">♙</div>
+                                    <strong th:text="${studentCount == 0 ? 'Your student directory is empty' : 'No students found'}">Your student directory is empty</strong>
+                                    <p th:text="${studentCount == 0 ? 'Add your first student to get started.' : 'Try a different search term.'}">Add your first student to get started.</p>
+                                    <button th:if="${studentCount == 0}" class="button button-secondary" type="button" id="open-add-empty">Add your first student</button>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <footer class="table-footer">
+                    <span>Showing <strong th:text="${#lists.size(students)}">0</strong> of <strong th:text="${studentCount}">0</strong> students</span>
+                    <span class="footer-note"><span class="status-dot"></span> Directory is up to date</span>
+                </footer>
+            </section>
+            <footer class="page-footer">Made for better school days <span>✦</span></footer>
+        </section>
+    </main>
+</div>
+
+<dialog id="student-dialog" class="student-dialog">
+    <form id="student-form" method="post" th:action="@{/students}">
+        <div class="dialog-heading">
+            <div><div class="eyebrow">STUDENT RECORD</div><h2 id="dialog-title">Add a student</h2></div>
+            <button type="button" class="dialog-close" id="close-dialog" aria-label="Close dialog">×</button>
+        </div>
+        <p class="dialog-copy">Enter the student's details below. All fields are required.</p>
+        <div class="form-grid">
+            <label class="form-field full-width">Full name
+                <input type="text" name="name" id="student-name" placeholder="e.g. Jordan Lee" required maxlength="120">
+            </label>
+            <label class="form-field">Roll number
+                <input type="text" name="rollNumber" id="student-roll" placeholder="e.g. STU-1042" required maxlength="40">
+            </label>
+            <label class="form-field">Class
+                <input type="text" name="className" id="student-class" placeholder="e.g. Grade 10-A" required maxlength="80">
+            </label>
+            <label class="form-field full-width">Email address
+                <input type="email" name="email" id="student-email" placeholder="student@school.edu" required maxlength="160">
+            </label>
+        </div>
+        <div class="dialog-actions">
+            <button class="button button-secondary" type="button" id="cancel-dialog">Cancel</button>
+            <button class="button button-primary" type="submit" id="save-student">Add student</button>
+        </div>
+    </form>
+</dialog>
+<script th:src="@{/js/dashboard.js}" defer></script>
+</body>
+</html>

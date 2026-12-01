@@ -8,4 +8,6 @@ import com.sms.entity.Student;
 public interface StudentRepository extends JpaRepository<Student, Long> {
     Student findByEmail(String email);
     Student findByEmailAndPassword(String email, String password);
+    boolean existsByEmail(String email);
+    boolean existsByEmailAndIdNot(String email, Long id);
 }

@@ -2,6 +2,7 @@ package com.sms.service;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import com.sms.entity.Student;
 import com.sms.entity.Attendance;
 import com.sms.entity.Marks;
@@ -11,6 +12,8 @@ import com.sms.repository.MarksRepository;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import org.springframework.util.StringUtils;
 
 @Service
 public class StudentService {
@@ -25,6 +28,14 @@ public class StudentService {
     private MarksRepository marksRepository;
 
     public Student addStudent(Student student) {
+        validateStudent(student);
+        if (studentRepository.existsByEmail(student.getEmail().trim())) {
+            throw new IllegalArgumentException("A student with this email already exists.");
+        }
+        student.setName(student.getName().trim());
+        student.setEmail(student.getEmail().trim());
+        student.setRollNumber(student.getRollNumber().trim());
+        student.setClassName(student.getClassName().trim());
         return studentRepository.save(student);
     }
 
@@ -34,7 +45,7 @@ public class StudentService {
 
     public Student getStudentById(Long id) {
         return studentRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Student not found with id: " + id));
+                .orElseThrow(() -> new NoSuchElementException("Student not found with id: " + id));
     }
 
     public Student getStudentByEmail(String email) {
@@ -42,19 +53,28 @@ public class StudentService {
     }
 
     public Student updateStudent(Long id, Student updatedStudent) {
+        validateStudent(updatedStudent);
         Student existing = getStudentById(id);
-        existing.setName(updatedStudent.getName());
-        existing.setEmail(updatedStudent.getEmail());
+        if (!existing.getEmail().equalsIgnoreCase(updatedStudent.getEmail().trim())
+                && studentRepository.existsByEmailAndIdNot(updatedStudent.getEmail().trim(), id)) {
+            throw new IllegalArgumentException("A student with this email already exists.");
+        }
+        existing.setName(updatedStudent.getName().trim());
+        existing.setEmail(updatedStudent.getEmail().trim());
         if (updatedStudent.getPassword() != null && !updatedStudent.getPassword().isEmpty()) {
             existing.setPassword(updatedStudent.getPassword());
         }
-        existing.setRollNumber(updatedStudent.getRollNumber());
-        existing.setClassName(updatedStudent.getClassName());
+        existing.setRollNumber(updatedStudent.getRollNumber().trim());
+        existing.setClassName(updatedStudent.getClassName().trim());
         return studentRepository.save(existing);
     }
 
+    @Transactional
     public void deleteStudent(Long id) {
-        studentRepository.deleteById(id);
+        Student student = getStudentById(id);
+        attendanceRepository.deleteAll(attendanceRepository.findByStudentId(id));
+        marksRepository.deleteAll(marksRepository.findByStudentId(id));
+        studentRepository.delete(student);
     }
 
     public Student login(String email, String password) {
@@ -83,5 +103,15 @@ public class StudentService {
         stats.put("totalSubjects", marksList.size());
 
         return stats;
+    }
+
+    private void validateStudent(Student student) {
+        if (student == null
+                || !StringUtils.hasText(student.getName())
+                || !StringUtils.hasText(student.getEmail())
+                || !StringUtils.hasText(student.getRollNumber())
+                || !StringUtils.hasText(student.getClassName())) {
+            throw new IllegalArgumentException("Name, email, roll number, and class are required.");
+        }
     }
 }

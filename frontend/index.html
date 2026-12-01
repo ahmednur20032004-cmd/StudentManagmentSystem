@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f8fc" />
+    <meta name="description" content="Secure student records for your school." />
+    <title>Students · Campus</title>
+  </head>
+  <body>
+    <div id="configuration-message" class="configuration-message" hidden></div>
+    <section id="login-view" class="auth-view" hidden>
+      <div class="auth-card">
+        <a class="brand auth-brand" href="/" aria-label="Campus home">
+          <span class="brand-mark">C</span>
+          <span>campus<span class="brand-dot">.</span></span>
+        </a>
+        <div class="eyebrow">ADMIN WORKSPACE</div>
+        <h1>Welcome back</h1>
+        <p class="auth-subtitle">Sign in with your school administrator account.</p>
+        <div id="auth-message" class="notice notice-error" role="alert" hidden></div>
+        <form id="login-form" class="login-form">
+          <label class="form-field">Email address
+            <input id="login-email" name="email" type="email" autocomplete="username" required />
+          </label>
+          <label class="form-field">Password
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required />
+          </label>
+          <button id="login-button" class="button button-primary login-button" type="submit">Sign in</button>
+        </form>
+        <p class="auth-footnote">Administrator accounts are managed in your Supabase project.</p>
+      </div>
+    </section>
+
+    <div id="app-view" class="app-shell" hidden>
+      <aside class="sidebar">
+        <a class="brand" href="/" aria-label="Campus home">
+          <span class="brand-mark">C</span>
+          <span>campus<span class="brand-dot">.</span></span>
+        </a>
+        <div class="nav-label">WORKSPACE</div>
+        <nav aria-label="Main navigation">
+          <a class="nav-item active" href="#students">
+            <span class="nav-icon">▦</span> Students <span id="nav-count" class="nav-count">0</span>
+          </a>
+          <a class="nav-item muted" href="#overview"><span class="nav-icon">▤</span> Overview</a>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="help-card">
+            <span class="help-icon">?</span>
+            <strong>Need a hand?</strong>
+            <p>Manage your student records from one simple place.</p>
+          </div>
+          <div class="profile">
+            <div class="avatar avatar-admin">A</div>
+            <div class="profile-details"><strong>Administrator</strong><small id="admin-email">Signed in</small></div>
+            <button id="sign-out" class="sign-out" type="button">Sign out</button>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-content" id="overview">
+        <header class="topbar">
+          <div class="breadcrumbs">Workspace <span>/</span> <strong>Students</strong></div>
+          <div class="topbar-actions"><span class="status-dot"></span><span>Secure admin session</span></div>
+        </header>
+
+        <section class="page-content" id="students">
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">PEOPLE DIRECTORY</div>
+              <h1>Students</h1>
+              <p class="subtitle">Keep your student records organized and up to date.</p>
+            </div>
+            <button class="button button-primary" type="button" id="open-add"><span class="plus">+</span> Add student</button>
+          </div>
+
+          <div id="notice" class="notice" role="status" hidden></div>
+
+          <section class="stats-grid" aria-label="Student summary">
+            <article class="stat-card">
+              <div class="stat-top"><span>Total students</span><span class="stat-icon violet">♙</span></div>
+              <div id="student-count" class="stat-number">0</div>
+              <div class="stat-caption">Student records in your directory</div>
+            </article>
+            <article class="stat-card">
+              <div class="stat-top"><span>Classes</span><span class="stat-icon blue">▤</span></div>
+              <div id="class-count" class="stat-number">0</div>
+              <div class="stat-caption">Unique classes represented</div>
+            </article>
+            <article class="stat-card stat-highlight">
+              <div class="stat-top"><span>Quick tip</span><span class="stat-icon green">✦</span></div>
+              <div class="tip-title">A little organization goes a long way.</div>
+              <div class="stat-caption">Search by name, email, roll number, or class.</div>
+            </article>
+          </section>
+
+          <section class="directory-card" aria-labelledby="directory-title">
+            <div class="directory-header">
+              <div><h2 id="directory-title">All students</h2><p>View and manage everyone in your school.</p></div>
+              <label class="search-form">
+                <span class="search-icon">⌕</span>
+                <input id="student-search" type="search" placeholder="Search students..." autocomplete="off" aria-label="Search students" />
+                <span class="shortcut">Ctrl K</span>
+              </label>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>STUDENT</th><th>ROLL NUMBER</th><th>CLASS</th><th>EMAIL ADDRESS</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                <tbody id="student-rows"></tbody>
+              </table>
+              <div id="empty-state" class="empty-state" hidden>
+                <div class="empty-icon">♙</div>
+                <strong id="empty-title">Your student directory is empty</strong>
+                <p id="empty-copy">Add your first student to get started.</p>
+                <button id="open-add-empty" class="button button-secondary" type="button">Add your first student</button>
+              </div>
+            </div>
+            <footer class="table-footer">
+              <span>Showing <strong id="visible-count">0</strong> of <strong id="footer-count">0</strong> students</span>
+              <span class="footer-note"><span class="status-dot"></span> Directory is up to date</span>
+            </footer>
+          </section>
+          <footer class="page-footer">Made for better school days <span>✦</span></footer>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="student-dialog" class="student-dialog">
+      <form id="student-form">
+        <div class="dialog-heading">
+          <div><div class="eyebrow">STUDENT RECORD</div><h2 id="dialog-title">Add a student</h2></div>
+          <button type="button" class="dialog-close" id="close-dialog" aria-label="Close dialog">×</button>
+        </div>
+        <p class="dialog-copy">Enter the student's details below. All fields are required.</p>
+        <div class="form-grid">
+          <label class="form-field full-width">Full name
+            <input type="text" name="name" id="student-name" required maxlength="120" />
+          </label>
+          <label class="form-field">Roll number
+            <input type="text" name="rollNumber" id="student-roll" required maxlength="40" />
+          </label>
+          <label class="form-field">Class
+            <input type="text" name="className" id="student-class" required maxlength="80" />
+          </label>
+          <label class="form-field full-width">Email address
+            <input type="email" name="email" id="student-email" required maxlength="160" />
+          </label>
+        </div>
+        <div id="form-error" class="notice notice-error form-error" role="alert" hidden></div>
+        <div class="dialog-actions">
+          <button class="button button-secondary" type="button" id="cancel-dialog">Cancel</button>
+          <button class="button button-primary" type="submit" id="save-student">Add student</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
